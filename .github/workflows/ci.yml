@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Restore
+        run: dotnet restore companion/ProfileLock.sln
+      - name: Test
+        run: dotnet test companion/ProfileLock.sln -c Release --no-restore
+      - name: Publish single-file exe
+        run: dotnet publish companion/ProfileLock.Tray/ProfileLock.Tray.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o dist

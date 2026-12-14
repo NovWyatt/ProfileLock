@@ -1,0 +1,10 @@
+# .NET build outputs
+bin/
+obj/
+dist/
+.vs/
+*.user
+*.suo
+*.tmp
+*.log
+TestResults/
