@@ -10,7 +10,7 @@ Get-Process -Name 'ProfileLock','ProfileLock.Tray','ProfileLock.NativeHost' -Err
     Stop-Process -Force -ErrorAction SilentlyContinue
 
 if (Test-Path $appExe) {
-    & $appExe --uninstall
+    Start-Process -FilePath $appExe -ArgumentList '--uninstall' -Wait
 } else {
     foreach ($sub in @(
         'HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.wyatt.profilelock',

@@ -116,3 +116,98 @@ public sealed class StateStoreTests : IDisposable
         Assert.Empty(state.Profiles);
     }
 }
+
+public sealed class BrowserDiscoveryTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public BrowserDiscoveryTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "ProfileLockBrowserTests_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+        File.WriteAllText(Path.Combine(_tempDir, "Local State"), """
+        {
+          "profile": {
+            "info_cache": {
+              "Default": { "name": "Personal", "user_name": "wyatt@example.com" },
+              "Profile 1": { "name": "Work", "user_name": "work@example.com" },
+              "Guest Profile": { "name": "Guest" },
+              "System Profile": { "name": "System" }
+            }
+          }
+        }
+        """);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ReadBrowserProfiles_ExcludesGuestSystemAndCurrentProfile()
+    {
+        var profiles = BrowserDiscovery.ReadBrowserProfiles(_tempDir, excludeDirectory: "Default");
+
+        Assert.Single(profiles);
+        Assert.Equal("Profile 1", profiles[0].Directory);
+        Assert.Equal("Work", profiles[0].DisplayName);
+    }
+
+    [Theory]
+    [InlineData("Brave", "Default")]
+    [InlineData("Brave.Profile 1", "Profile 1")]
+    [InlineData("Brave.Profile1", "Profile 1")]
+    [InlineData("Brave.Guest Profile", null)]
+    public void InferProfileDirectoryFromAumid_MapsExpectedDirectory(string aumid, string? expected)
+    {
+        Assert.Equal(expected, BrowserDiscovery.InferProfileDirectoryFromAumid(aumid, _tempDir));
+    }
+
+    [Theory]
+    [InlineData("Default", true)]
+    [InlineData("Profile 1", true)]
+    [InlineData("--disable-extensions", false)]
+    [InlineData("..\\Evil", false)]
+    [InlineData("Profile/1", false)]
+    [InlineData("", false)]
+    public void IsSafeProfileDirectoryName_ValidatesArguments(string input, bool expected)
+    {
+        Assert.Equal(expected, BrowserDiscovery.IsSafeProfileDirectoryName(input));
+    }
+}
+
+public sealed class WindowInteropGuardTests
+{
+    [Theory]
+    [InlineData("Brave", true)]
+    [InlineData("Brave.Profile 1", true)]
+    [InlineData("Brave.Guest Profile", false)]
+    [InlineData("Brave.System Profile", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void IsProtectedAumidEligible_ExcludesGuestAndSystem(string? aumid, bool expected)
+    {
+        Assert.Equal(expected, WindowInterop.IsProtectedAumidEligible(aumid));
+    }
+
+    [Theory]
+    [InlineData("Chrome_WidgetWin_1", true)]
+    [InlineData("Chrome_WidgetWin_0", false)]
+    [InlineData("Notepad", false)]
+    public void IsChromiumTopLevelClass_MatchesOnlyTopLevelWindowClass(string className, bool expected)
+    {
+        Assert.Equal(expected, WindowInterop.IsChromiumTopLevelClass(className));
+    }
+
+    [Fact]
+    public void SafetyGuards_RejectNullHwndAndNonChromiumExe()
+    {
+        Assert.False(WindowInterop.IsWindowAlive(IntPtr.Zero));
+        Assert.Equal(0, WindowInterop.TerminateBrowserProcesses(@"C:\Windows\notepad.exe"));
+        Assert.True(WindowInterop.HasAnyNonLockedBrowserWindow("", new HashSet<string>(), new HashSet<IntPtr>()));
+    }
+}

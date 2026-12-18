@@ -12,6 +12,11 @@ $appProj = Join-Path $root 'companion\ProfileLock.Tray\ProfileLock.Tray.csproj'
 Get-Process -Name 'ProfileLock','ProfileLock.Tray','ProfileLock.NativeHost' -ErrorAction SilentlyContinue |
     Stop-Process -Force -ErrorAction SilentlyContinue
 
+$legacyCompanionDir = Join-Path $distDir 'companion'
+if (Test-Path $legacyCompanionDir) {
+    Remove-Item -Path $legacyCompanionDir -Recurse -Force
+}
+
 Write-Host '[1/3] Publishing standalone single-file ProfileLock.exe (win-x64 Release)...' -ForegroundColor Cyan
 dotnet publish $appProj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -o $distDir --nologo
 if ($LASTEXITCODE -ne 0) { throw "Publish ProfileLock failed with exit code $LASTEXITCODE" }
@@ -22,7 +27,7 @@ if (-not (Test-Path $appExe)) {
 }
 
 Write-Host '[2/3] Cleaning up legacy Extension/NativeHost registry keys...' -ForegroundColor Cyan
-& $appExe --cleanup-legacy
+Start-Process -FilePath $appExe -ArgumentList '--cleanup-legacy' -Wait
 
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 Remove-ItemProperty -Path $runKey -Name 'ProfileLockTray' -ErrorAction SilentlyContinue
